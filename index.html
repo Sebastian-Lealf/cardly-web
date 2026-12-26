@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#101C29">
+<title>Cardly | Tarjeta digital</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:32px 20px;max-width:480px;background:#101c29;color:white;font:17px/1.45 system-ui;overflow-wrap:anywhere}
+header{font-weight:800;font-size:22px;margin-bottom:32px}header:before{content:"";display:inline-block;width:22px;height:15px;border:2px solid #84d7cc;border-radius:4px;transform:rotate(-14deg);margin-right:10px}
+h1{line-height:1.1;margin:18px 0 8px;font-size:32px}p{color:#c2cfde;white-space:pre-line}a,button{display:block;color:inherit;background:none;font:inherit;text-decoration:none;border:0;border-bottom:1px solid #395166;padding:16px 0;width:100%;text-align:left}
+a:after{content:"↗";color:#84d7cc;float:right}a.primary,button{color:white;background:#315a94;padding:16px;border-radius:8px;font-weight:600;text-align:center;margin:26px 0 10px;cursor:pointer}a.primary:after{display:none}
+</style>
+<header>Cardly</header>
+<main aria-live="polite"><p>Cargando tarjeta…</p></main>
+<script>
+const main=document.querySelector('main');
+function element(tag,label) {
+  const el=document.createElement(tag);
+  el.textContent=label;
+  main.append(el);
+  return el;
+}
+function link(label,url) {
+  const el=element('a',label);
+  el.href=url;
+  el.rel='noreferrer';
+  return el;
+}
+async function load(){
+  main.replaceChildren();
+  const token=new URLSearchParams(location.search).get('c')||'';
+  if(!/^[a-zA-Z0-9_-]{6,128}$/.test(token)){
+    element('h1','Tarjeta digital');
+    element('p','Abre el enlace completo o escanea el QR de la tarjeta.');
+    return;
+  }
+  const url='https://wtjthirfijsaidswijeh.supabase.co/functions/v1/card/'+token;
+  element('p','Cargando tarjeta…');
+  try{
+    const response=await fetch(url+'?format=json',{credentials:'omit',cache:'no-store'});
+    if(response.status===404){
+      main.replaceChildren();
+      element('h1','Enlace no disponible');
+      element('p','La tarjeta ha caducado o se ha retirado. Pide un enlace nuevo.');
+      return;
+    }
+    if(!response.ok) throw Error();
+    const {snapshot:s}=await response.json();
+    const field=k=>typeof s[k]==='string'?s[k].trim():'';
+    main.replaceChildren();
+    element('h1',field('fullName')||field('company')||'Contacto');
+    element('p',[field('role'),field('company')].filter(Boolean).join(' · '));
+    if(field('note')) element('p',field('note'));
+    link('Guardar contacto',url+'/vcard').className='primary';
+    const phone=field('phone').replace(/[^+0-9]/g,'');
+    const wa=field('whatsapp').replace(/\D/g,'');
+    if(phone) link(field('phone'),'tel:'+phone);
+    if(wa) link('WhatsApp','https://wa.me/'+wa);
+    if(field('email')) link(field('email'),'mailto:'+encodeURIComponent(field('email')));
+    for(const [key,label] of [['website','Sitio web'],['mapsUrl',field('locationLabel')||'Ver ubicación']]){
+      try{
+        const u=new URL(field(key));
+        if(['https:','http:'].includes(u.protocol)) link(label+' · '+u.hostname,u.href);
+      }catch{}
+    }
+    link('Abrir en Cardly','cardly://card/t/'+token);
+  }catch{
+    main.replaceChildren();
+    element('p','No se pudo cargar la tarjeta.');
+    element('button','Reintentar').onclick=load;
+  }
+}
+load();
+</script>
+</html>
